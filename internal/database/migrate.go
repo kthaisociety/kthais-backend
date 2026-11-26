@@ -40,5 +40,7 @@ func Migrate(db *gorm.DB) error {
 		&models.FinalizeRecruitmentPhase{},
 		&models.TeamQuestionsDeliveryEvent{},
 		&models.Sponsor{},
+		&models.SponsorEvent{},
+		&models.SponsorEventPhoto{},
 	)
 }

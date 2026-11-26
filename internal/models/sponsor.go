@@ -47,6 +47,18 @@ type Sponsor struct {
 	// one colour.
 	ShowInColour bool      `gorm:"not null;default:false" json:"showInColour"`
 	Logo         uuid.UUID `json:"logo"` // reference to a blob_data object
+	// CompanyId is the company whose open jobs show on the sponsor's card,
+	// or nil.
+	CompanyId *uuid.UUID `json:"companyId"`
+
+	// Worked out when listing sponsors, not stored.
+	// NewActivity: an upcoming linked event or an open job.
+	NewActivity bool `gorm:"-" json:"newActivity"`
+	// NewActivityCount: upcoming linked events plus open jobs.
+	NewActivityCount int `gorm:"-" json:"newActivityCount"`
+	EventCount       int `gorm:"-" json:"eventCount"`
+	OpenJobCount     int `gorm:"-" json:"openJobCount"`
+
 	// SortOrder: lower comes first, ties in the order sponsors were added.
 	SortOrder int `gorm:"not null;default:0" json:"sortOrder"`
 }

@@ -268,10 +268,11 @@ func TestSponsorHandlerRejectsBadRequests(t *testing.T) {
 	})
 }
 
-// TestSponsorHandlerLifecycle adds, lists, reorders, serves and removes
-// sponsors in a throwaway schema (Reorder must never touch the dev
-// database), with an in-memory blob store.
-func TestSponsorHandlerLifecycle(t *testing.T) {
+// newSponsorTestDB connects to the local Postgres from ../../.env, or skips
+// the test without one. It uses a fresh schema, dropped afterwards, so
+// tests like Reorder never touch sponsors in the dev database.
+func newSponsorTestDB(t *testing.T) (*gorm.DB, *config.Config) {
+	t.Helper()
 	envFile := "../../.env"
 	if _, err := os.Stat(envFile); err != nil {
 		t.Skip("skipping: no .env file present (this test needs local Postgres)")
@@ -296,7 +297,15 @@ func TestSponsorHandlerLifecycle(t *testing.T) {
 	db, err := gorm.Open(postgres.Open(dsn+" search_path="+schemaName),
 		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.BlobData{}, &models.Sponsor{}))
+	require.NoError(t, db.AutoMigrate(&models.BlobData{}, &models.Sponsor{},
+		&models.SponsorEvent{}, &models.SponsorEventPhoto{}, &models.Company{}, &models.JobListing{}))
+	return db, cfg
+}
+
+// TestSponsorHandlerLifecycle adds, lists, reorders, serves and removes
+// sponsors, with an in-memory blob store.
+func TestSponsorHandlerLifecycle(t *testing.T) {
+	db, cfg := newSponsorTestDB(t)
 
 	store := newMemBlobStore()
 	h := NewSponsorHandler(db, cfg)

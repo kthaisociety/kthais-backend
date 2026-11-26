@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -72,15 +73,22 @@ func (h *SponsorHandler) Register(r *gin.RouterGroup) {
 	admin.PUT("/order", h.Reorder)
 	admin.PATCH("/:id", h.Update)
 	admin.DELETE("/:id", h.Delete)
+
+	h.registerActivityRoutes(sponsors, admin)
 }
 
-// List returns every sponsor in display order. Always an array, never null.
+// List returns every sponsor in display order, with the activity counts
+// set. Always an array, never null.
 func (h *SponsorHandler) List(c *gin.Context) {
 	sponsors := []models.Sponsor{}
 	if err := h.db.Order("sort_order ASC, created_at ASC").Find(&sponsors).Error; err != nil {
 		log.Printf("Failed to list sponsors: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list sponsors"})
 		return
+	}
+	if err := h.summariseActivity(sponsors, time.Now()); err != nil {
+		// The counts are nice-to-haves: list the sponsors anyway.
+		log.Printf("Failed to summarise sponsor activity: %v", err)
 	}
 	c.JSON(http.StatusOK, sponsors)
 }
@@ -218,6 +226,8 @@ type updateSponsorRequest struct {
 	Description  string `json:"description"`
 	Tier         string `json:"tier"`
 	ShowInColour bool   `json:"showInColour"`
+	// Left out keeps the current link; "" removes it.
+	CompanyId *string `json:"companyId"`
 }
 
 // Update replaces a sponsor's details from a JSON updateSponsorRequest, with
@@ -247,6 +257,14 @@ func (h *SponsorHandler) Update(c *gin.Context) {
 		return
 	}
 
+	companyID := sponsor.CompanyId
+	if req.CompanyId != nil {
+		companyID, ok = h.parseSponsorCompany(c, *req.CompanyId)
+		if !ok {
+			return
+		}
+	}
+
 	tier := sponsor.Tier
 	if requestedTier != "" {
 		tier = requestedTier
@@ -267,6 +285,7 @@ func (h *SponsorHandler) Update(c *gin.Context) {
 		"description":    description,
 		"tier":           tier,
 		"show_in_colour": req.ShowInColour,
+		"company_id":     companyID,
 	}).Error; err != nil {
 		log.Printf("Failed to update sponsor %s: %v", sponsor.Id, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save sponsor"})
@@ -278,6 +297,7 @@ func (h *SponsorHandler) Update(c *gin.Context) {
 	sponsor.Description = description
 	sponsor.Tier = tier
 	sponsor.ShowInColour = req.ShowInColour
+	sponsor.CompanyId = companyID
 	c.JSON(http.StatusOK, gin.H{"message": "Sponsor updated", "sponsor": sponsor})
 }
 
@@ -339,8 +359,8 @@ func (h *SponsorHandler) Reorder(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Sponsor order saved"})
 }
 
-// Delete removes a sponsor, then (best effort) its logo. The row goes first
-// so the page stops showing it even if cleanup fails.
+// Delete removes a sponsor, then (best effort) its logo, events and photos.
+// The row goes first so the page stops showing it even if cleanup fails.
 func (h *SponsorHandler) Delete(c *gin.Context) {
 	sponsor, ok := h.findSponsor(c)
 	if !ok {
@@ -354,7 +374,14 @@ func (h *SponsorHandler) Delete(c *gin.Context) {
 	}
 
 	if sponsor.Logo != uuid.Nil {
-		h.deleteLogo(sponsor.Logo)
+		h.deleteBlob(sponsor.Logo)
+	}
+
+	var events []models.SponsorEvent
+	if err := h.db.Where("sponsor_id = ?", sponsor.Id).Find(&events).Error; err != nil {
+		log.Printf("Failed to find events of removed sponsor %s: %v", sponsor.Id, err)
+	} else if err := h.deleteSponsorEvents(events); err != nil {
+		log.Printf("Failed to remove events of removed sponsor %s: %v", sponsor.Id, err)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Sponsor removed"})
@@ -425,33 +452,63 @@ func (h *SponsorHandler) findSponsor(c *gin.Context) (models.Sponsor, bool) {
 	return sponsor, true
 }
 
-// deleteLogo removes a stored logo, best effort: failures are logged and
-// the object is left in storage.
-func (h *SponsorHandler) deleteLogo(blobID uuid.UUID) {
-	var logoBlob models.BlobData
-	if err := h.db.Where("blob_id = ?", blobID).First(&logoBlob).Error; err != nil {
+// parseSponsorCompany turns an edit's companyId into the value to store:
+// nil for "", else the ID of an existing company. It writes the error
+// response itself when the ID is bad.
+func (h *SponsorHandler) parseSponsorCompany(c *gin.Context, raw string) (*uuid.UUID, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, true
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid company ID"})
+		return nil, false
+	}
+	var count int64
+	if err := h.db.Model(&models.Company{}).Where("id = ?", id).Count(&count).Error; err != nil {
+		log.Printf("Failed to look up company %s: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save sponsor"})
+		return nil, false
+	}
+	if count == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "That company doesn't exist"})
+		return nil, false
+	}
+	return &id, true
+}
+
+// deleteBlob removes a stored logo or photo, best effort: failures are
+// logged and the object is left in storage.
+func (h *SponsorHandler) deleteBlob(blobID uuid.UUID) {
+	var blob models.BlobData
+	if err := h.db.Where("blob_id = ?", blobID).First(&blob).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			log.Printf("Sponsor logo %s already gone", blobID)
+			log.Printf("Sponsor file %s already gone", blobID)
 		} else {
-			log.Printf("Failed to look up sponsor logo %s, left in storage: %v", blobID, err)
+			log.Printf("Failed to look up sponsor file %s, left in storage: %v", blobID, err)
 		}
 		return
 	}
 	store, err := h.openBlobStore()
 	if err != nil {
-		log.Printf("Failed to init blob store, logo %s left in storage: %v", blobID, err)
+		log.Printf("Failed to init blob store, file %s left in storage: %v", blobID, err)
 		return
 	}
-	if err := logoBlob.DeleteData(&blobID, h.db, store); err != nil {
-		log.Printf("Failed to delete sponsor logo %s: %v", blobID, err)
+	if err := blob.DeleteData(&blobID, h.db, store); err != nil {
+		log.Printf("Failed to delete sponsor file %s: %v", blobID, err)
 	}
 }
 
-// readSponsorLogo reads the whole upload, refusing anything over
-// maxSponsorLogoBytes even if the client under-reported its size.
 func readSponsorLogo(file *multipart.FileHeader) ([]byte, error) {
-	if file.Size > maxSponsorLogoBytes {
-		return nil, errSponsorLogoTooLarge
+	return readLimitedUpload(file, maxSponsorLogoBytes, errSponsorLogoTooLarge)
+}
+
+// readLimitedUpload reads the whole upload, returning tooLarge past limit
+// bytes even if the client under-reported its size.
+func readLimitedUpload(file *multipart.FileHeader, limit int64, tooLarge error) ([]byte, error) {
+	if file.Size > limit {
+		return nil, tooLarge
 	}
 	f, err := file.Open()
 	if err != nil {
@@ -459,12 +516,12 @@ func readSponsorLogo(file *multipart.FileHeader) ([]byte, error) {
 	}
 	defer f.Close()
 
-	data, err := io.ReadAll(io.LimitReader(f, maxSponsorLogoBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > maxSponsorLogoBytes {
-		return nil, errSponsorLogoTooLarge
+	if int64(len(data)) > limit {
+		return nil, tooLarge
 	}
 	return data, nil
 }
