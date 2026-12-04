@@ -3,7 +3,7 @@
 ## Overview
 
 `JobListingHandler` manages job listing CRUD operations and listing retrieval for the backend API.
-It registers routes under `/joblistings`, with several admin-only endpoints protected by `middleware.RoleRequired(h.cfg, "admin")`.
+It registers routes under `/joblistings`, with admin endpoints protected by `middleware.RoleRequired(h.cfg, models.RoleAdmin, models.RoleEditor)`.
 
 ## Registered Endpoints
 
@@ -93,6 +93,6 @@ It registers routes under `/joblistings`, with several admin-only endpoints prot
 
 ## Notes
 
-- The admin routes are grouped under `/joblistings/admin` and require admin role enforcement.
+- The admin routes are grouped under `/joblistings/admin` and accept the `admin` or `editor` role.
 - The `SingleUpload` endpoint is intended to make it easier to create job listings with file uploads and company creation.
 - `GetAllListings` returns a slimmed view for listing results rather than the full job model.
