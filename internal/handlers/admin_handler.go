@@ -44,6 +44,8 @@ func (h *AdminHandler) Register(r *gin.RouterGroup) {
 	admin.DELETE("/users/:id", h.DeleteUser)
 	admin.PUT("/setadmin", h.PromoteToAdmin)
 	admin.PUT("/unsetadmin", h.DemoteAdmin)
+	admin.PUT("/seteditor", h.GrantEditor)
+	admin.PUT("/unseteditor", h.RevokeEditor)
 }
 
 func (h *AdminHandler) IsAdmin(c *gin.Context) {
@@ -162,50 +164,14 @@ func (h *AdminHandler) GetUUIDByLookup(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"user_id": user.UserId})
 }
 
-func (h *AdminHandler) PromoteToAdmin(c *gin.Context) {
-	var req struct {
-		UserID string `json:"user_id"`
-	}
-	if err := c.BindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request"})
-		return
-	}
-	userID, err := uuid.Parse(req.UserID)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
-		return
-	}
+func (h *AdminHandler) PromoteToAdmin(c *gin.Context) { h.setRole(c, models.RoleAdmin, true) }
+func (h *AdminHandler) DemoteAdmin(c *gin.Context)    { h.setRole(c, models.RoleAdmin, false) }
 
-	// Concurrency safety
-	err = h.db.Transaction(func(tx *gorm.DB) error {
-		var user models.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			First(&user, "user_id = ?", userID).Error; err != nil {
-			return err
-		}
+// Role changes reach the member's JWT at their next login.
+func (h *AdminHandler) GrantEditor(c *gin.Context)  { h.setRole(c, models.RoleEditor, true) }
+func (h *AdminHandler) RevokeEditor(c *gin.Context) { h.setRole(c, models.RoleEditor, false) }
 
-		if !slices.Contains(user.Roles, "admin") {
-			user.Roles = append(user.Roles, "admin")
-			if err := tx.Model(&user).Update("roles", user.Roles).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-			return
-		}
-		c.JSON(http.StatusNotFound, gin.H{"error": "Update failed"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"user_id": req.UserID, "status": "success"})
-}
-
-func (h *AdminHandler) DemoteAdmin(c *gin.Context) {
+func (h *AdminHandler) setRole(c *gin.Context, role string, grant bool) {
 	var req struct {
 		UserID string `json:"user_id"`
 	}
@@ -219,7 +185,7 @@ func (h *AdminHandler) DemoteAdmin(c *gin.Context) {
 		return
 	}
 
-	// Concurrency safety
+	// Row lock so concurrent role changes can't overwrite each other.
 	err = h.db.Transaction(func(tx *gorm.DB) error {
 		var user models.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -227,22 +193,25 @@ func (h *AdminHandler) DemoteAdmin(c *gin.Context) {
 			return err
 		}
 
-		if slices.Contains(user.Roles, "admin") {
-			var newRoles pq.StringArray
+		has := slices.Contains(user.Roles, role)
+		if has == grant {
+			return nil
+		}
+		var newRoles pq.StringArray
+		if grant {
+			newRoles = append(user.Roles, role)
+		} else {
 			for _, r := range user.Roles {
-				if r != "admin" {
+				if r != role {
 					newRoles = append(newRoles, r)
 				}
 			}
-			if err := tx.Model(&user).Update("roles", newRoles).Error; err != nil {
-				return err
-			}
 		}
-		return nil
+		return tx.Model(&user).Update("roles", newRoles).Error
 	})
 
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 			return
 		}

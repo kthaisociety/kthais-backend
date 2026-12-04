@@ -113,11 +113,11 @@ func TestLoadConfigOAuthRateLimitRequests(t *testing.T) {
 func ptr(s string) *string { return &s }
 
 func TestParseDevRoleOverrides(t *testing.T) {
-	got, err := parseDevRoleOverrides(" Sam@KTHAIS.com = user, member,Admin ; b@x.com=user; ")
+	got, err := parseDevRoleOverrides(" Sam@KTHAIS.com = user, member,Admin, Editor ; b@x.com=user; ")
 	if err != nil {
 		t.Fatalf("parseDevRoleOverrides() error = %v", err)
 	}
-	if want := []string{"user", "member", "admin"}; !slices.Equal(got["sam@kthais.com"], want) {
+	if want := []string{"user", "member", "admin", "editor"}; !slices.Equal(got["sam@kthais.com"], want) {
 		t.Fatalf("sam roles = %v, want %v", got["sam@kthais.com"], want)
 	}
 	if want := []string{"user"}; !slices.Equal(got["b@x.com"], want) {

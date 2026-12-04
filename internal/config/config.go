@@ -233,7 +233,7 @@ func LoadConfig() (*Config, error) {
 // into a lowercased-email -> roles map. Unknown roles are rejected so a
 // typo fails loudly at startup instead of silently granting nothing.
 func parseDevRoleOverrides(raw string) (map[string][]string, error) {
-	valid := map[string]bool{"user": true, "member": true, "admin": true}
+	valid := map[string]bool{"user": true, "member": true, "admin": true, "editor": true}
 	overrides := map[string][]string{}
 	for _, entry := range strings.Split(raw, ";") {
 		entry = strings.TrimSpace(entry)
@@ -252,7 +252,7 @@ func parseDevRoleOverrides(raw string) (map[string][]string, error) {
 				continue
 			}
 			if !valid[role] {
-				return nil, fmt.Errorf("DEV_ROLE_OVERRIDES: unknown role %q for %s (want user, member, admin)", role, email)
+				return nil, fmt.Errorf("DEV_ROLE_OVERRIDES: unknown role %q for %s (want user, member, admin, editor)", role, email)
 			}
 			roles = append(roles, role)
 		}
