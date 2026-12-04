@@ -10,7 +10,7 @@ It is registered under `/company` and exposes both public and admin-level endpoi
 ### `POST /company/admin/addCompany`
 
 - Purpose: Create a new company record.
-- Access: Intended for admin use.
+- Access: `admin` or `editor` role.
 - Request body: JSON matching `models.Company`.
 - Response:
   - `202 Accepted` with text `Company added successfully` on success.
@@ -20,7 +20,7 @@ It is registered under `/company` and exposes both public and admin-level endpoi
 ### `DELETE /company/admin/delete`
 
 - Purpose: Delete a company by ID.
-- Access: Intended for admin use.
+- Access: `admin` role only; an `editor` gets `401 Unauthorized`.
 - Query parameters:
   - `id` (string): company ID to delete.
 - Response:
@@ -57,7 +57,6 @@ It is registered under `/company` and exposes both public and admin-level endpoi
   - `500 Internal Server Error` when the blob lookup or S3 initialization fails.
 
 ## Notes
-- Admin routes (`addCompany`, `delete`) are protected by JWT authentication and require the `admin` role.
-- The route registration creates an admin sub-group for `addCompany` and `delete`.
+- Admin routes (`addCompany`, `update`, `delete`) are protected by JWT authentication. `addCompany` and `update` accept the `admin` or `editor` role; `delete` requires `admin`.
 - `GetCompany` and `GetAllCompanies` are exposed as public routes under `/company`.
 - `GetLogo` fetches the blob payload from the blob store and returns it directly as PNG image data.

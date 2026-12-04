@@ -34,7 +34,9 @@ func AuthRequiredJWT(cfg *config.Config) gin.HandlerFunc {
 	}
 }
 
-func RoleRequired(cfg *config.Config, role string) gin.HandlerFunc {
+// RoleRequired lets the request through if the JWT carries any of the given
+// access roles.
+func RoleRequired(cfg *config.Config, allowed ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		abort := func() {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
@@ -47,14 +49,17 @@ func RoleRequired(cfg *config.Config, role string) gin.HandlerFunc {
 				if !valid {
 					log.Printf("JWT Token not Valid!\n")
 					abort()
+					return
 				}
 				roles := strings.Split(utils.GetClaims(token)["roles"].(string), ",")
-				if slices.Contains(roles, role) {
-					c.Next()
-					return
-				} else {
-					abort()
+				for _, role := range allowed {
+					if slices.Contains(roles, role) {
+						c.Next()
+						return
+					}
 				}
+				abort()
+				return
 			}
 		}
 		abort()

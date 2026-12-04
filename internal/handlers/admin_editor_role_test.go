@@ -122,8 +122,6 @@ func TestEditorRoleGrantAndRevoke(t *testing.T) {
 			{"PUT", "/api/v1/admin/setadmin"},
 			{"GET", "/api/v1/admin/users"},
 			{"POST", "/api/v1/projects"},
-			{"POST", "/api/v1/company/admin/addCompany"},
-			{"POST", "/api/v1/joblistings/admin/new"},
 		} {
 			rec := do(t, tc.method, tc.path, editorCookie, gin.H{"user_id": member.userID.String()})
 			require.Equal(t, http.StatusUnauthorized, rec.Code, "%s %s must refuse an Editor", tc.method, tc.path)
