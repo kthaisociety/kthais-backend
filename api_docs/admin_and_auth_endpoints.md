@@ -56,6 +56,18 @@ All admin endpoints are grouped under `/admin` and require:
 - **Request Body**: JSON with `user_id` (UUID).
 - **Response**: JSON confirmation with `user_id` and `status`.
 
+### PUT /admin/seteditor
+- **Description**: Grants the `editor` role, which opens an admin panel limited to Projects, Job Posts and Companies. Editor grants no admin action by itself: every `/admin` route still requires the `admin` role. Granting it to an admin is allowed and changes nothing.
+- **Request Body**: JSON with `user_id` (UUID).
+- **Response**: JSON confirmation with `user_id` and `status`. `404` if the user does not exist.
+- **Takes effect**: at the member's next login, since roles are read into the JWT then (up to 12 hours later).
+
+### PUT /admin/unseteditor
+- **Description**: Revokes the `editor` role. Any other role, `admin` included, is left in place.
+- **Request Body**: JSON with `user_id` (UUID).
+- **Response**: JSON confirmation with `user_id` and `status`. `404` if the user does not exist.
+- **Takes effect**: at the member's next login.
+
 ## Auth Endpoints
 
 Auth endpoints are grouped under `/auth`.
