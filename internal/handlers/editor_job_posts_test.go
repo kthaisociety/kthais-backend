@@ -174,6 +174,7 @@ func TestEditorManagesJobPostsAndCompanies(t *testing.T) {
 			{"POST", "/api/v1/joblistings/admin/new"},
 			{"PUT", "/api/v1/joblistings/admin/update?id=" + uuid.NewString()},
 			{"DELETE", "/api/v1/joblistings/admin/delete?id=" + uuid.NewString()},
+			{"POST", "/api/v1/joblistings/admin/full"},
 			{"POST", "/api/v1/company/admin/addCompany"},
 			{"PUT", "/api/v1/company/admin/update"},
 			{"DELETE", "/api/v1/company/admin/delete?id=" + company.Id.String()},
