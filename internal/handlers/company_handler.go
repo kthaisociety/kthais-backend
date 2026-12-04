@@ -27,11 +27,12 @@ func (h *CompanyHandler) Register(r *gin.RouterGroup) {
 	companies := r.Group("/company")
 	admin := companies.Group("/admin")
 	admin.Use(middleware.AuthRequiredJWT(h.cfg))
-	admin.Use(middleware.RoleRequired(h.cfg, "admin"))
+	admin.Use(middleware.RoleRequired(h.cfg, models.RoleAdmin, models.RoleEditor))
 	{
 		// Define company-related routes here
 		_ = admin.POST("/addCompany", h.UploadCompany)
-		_ = admin.DELETE("/delete", h.DeleteCompany)
+		// Deleting a company stays Admin-only.
+		_ = admin.DELETE("/delete", middleware.RoleRequired(h.cfg, models.RoleAdmin), h.DeleteCompany)
 		_ = admin.PUT("/update", h.UpdateCompany)
 		_ = companies.GET("/getCompany", h.GetCompany)
 		_ = companies.GET("/getAllCompanies", h.GetAllCompanies)
