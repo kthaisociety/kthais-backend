@@ -1,7 +1,7 @@
 # Code owners must approve every PR (ruleset: require code owner review).
 # The last matching pattern wins.
-# Sam until a maintainer is picked for the website (frontend and backend); then the maintainer, with a backup.
-* @sammosios
+# Website maintainer (frontend and backend): Daniel. Sam is the backup and reviews the maintainer's own PRs.
+* @Daniel3178 @sammosios
 
 # Workflows pass the deploy and release app keys to kthaisociety/workflows,
 # so Platform reviews them. Platform also owns this file, so the rule can't be
