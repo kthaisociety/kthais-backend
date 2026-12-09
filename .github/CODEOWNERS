@@ -1,7 +1,13 @@
-# Code owners must approve every PR (ruleset: require code owner review).
-# The last matching pattern wins.
-# Website maintainer (frontend and backend): Daniel. Sam is the backup and reviews the maintainer's own PRs.
-* @Daniel3178 @sammosios
+# The ruleset requires approval from the code owners of any file a PR changes.
+# Feature PRs change no file listed here, so nobody is requested by default:
+# authors ask their own review partner, and one approval from anyone with
+# write access is enough. The last matching pattern wins.
+
+# Releases: release-please PRs change these files, so the website maintainer
+# (Daniel) approves every release. Sam is the backup.
+/.release-please-manifest.json @Daniel3178 @sammosios
+/CHANGELOG.md @Daniel3178 @sammosios
+/release-please-config.json @Daniel3178 @sammosios
 
 # Workflows pass the deploy and release app keys to kthaisociety/workflows,
 # so Platform reviews them. Platform also owns this file, so the rule can't be
