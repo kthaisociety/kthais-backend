@@ -15,15 +15,23 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-// BlobStore reads and writes one bucket through the S3 API. Each file is stored
+// BlobStore is the object-storage surface BlobData needs. S3Store is the
+// real implementation; tests can substitute an in-memory one.
+type BlobStore interface {
+	GetObject(key string) ([]byte, error)
+	PutObject(key string, obj []byte) error
+	DeleteObject(key string) error
+}
+
+// S3Store reads and writes one bucket through the S3 API. Each file is stored
 // under its BlobData.BlobId; the database holds the rest.
-type BlobStore struct {
+type S3Store struct {
 	client     *s3.Client
 	BucketName string
 }
 
 // InitS3SDK returns the store for the "files" bucket (S3_BUCKET_FILES).
-func InitS3SDK(server_cfg *cfg.Config) (BlobStore, error) {
+func InitS3SDK(server_cfg *cfg.Config) (S3Store, error) {
 	s := server_cfg.S3
 
 	cfg, err := config.LoadDefaultConfig(context.TODO(),
@@ -31,7 +39,7 @@ func InitS3SDK(server_cfg *cfg.Config) (BlobStore, error) {
 		config.WithRegion(s.Region),
 	)
 	if err != nil {
-		return BlobStore{}, err
+		return S3Store{}, err
 	}
 
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
@@ -40,7 +48,7 @@ func InitS3SDK(server_cfg *cfg.Config) (BlobStore, error) {
 		// addressed path-style (infrastructure's terraform/glesys).
 		o.UsePathStyle = true
 	})
-	return BlobStore{
+	return S3Store{
 		client:     client,
 		BucketName: s.BucketFiles,
 	}, nil
@@ -53,7 +61,7 @@ func PrettyPrintS3Objects(ol *s3.ListObjectsV2Output) {
 	}
 }
 
-func (b BlobStore) GetObjectList() (*s3.ListObjectsV2Output, error) {
+func (b S3Store) GetObjectList() (*s3.ListObjectsV2Output, error) {
 	objectList, err := b.client.ListObjectsV2(context.TODO(), &s3.ListObjectsV2Input{
 		Bucket: &b.BucketName,
 	})
@@ -63,7 +71,7 @@ func (b BlobStore) GetObjectList() (*s3.ListObjectsV2Output, error) {
 	return objectList, nil
 }
 
-func (b BlobStore) GetObject(object_key string) ([]byte, error) {
+func (b S3Store) GetObject(object_key string) ([]byte, error) {
 	response, err := b.client.GetObject(context.TODO(), &s3.GetObjectInput{
 		Bucket: aws.String(b.BucketName),
 		Key:    aws.String(object_key),
@@ -78,7 +86,7 @@ func (b BlobStore) GetObject(object_key string) ([]byte, error) {
 	return data, nil
 }
 
-func (b BlobStore) PutObject(key string, obj []byte) error {
+func (b S3Store) PutObject(key string, obj []byte) error {
 	_, err := b.client.PutObject(context.Background(), &s3.PutObjectInput{
 		Bucket: aws.String(b.BucketName),
 		Key:    aws.String(key),
@@ -87,7 +95,7 @@ func (b BlobStore) PutObject(key string, obj []byte) error {
 	return err
 }
 
-func (b BlobStore) DeleteObject(key string) error {
+func (b S3Store) DeleteObject(key string) error {
 	_, err := b.client.DeleteObject(context.TODO(), &s3.DeleteObjectInput{
 		Bucket: aws.String(b.BucketName),
 		Key:    aws.String(key),
