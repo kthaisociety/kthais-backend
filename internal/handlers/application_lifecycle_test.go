@@ -121,6 +121,18 @@ func TestApplicationAndInterviewLifecycle(t *testing.T) {
 		db.Where("team IN ?", []string{"Development", "Research"}).Unscoped().Delete(&models.TeamQuestion{})
 	})
 
+	// Submissions are rejected after the deadline, and the unconfigured
+	// fallback (defaultSubmissionDeadline) is a fixed date that eventually
+	// passes. Seed a deadline relative to now so the submit steps below don't
+	// start failing with 403 once the calendar moves on.
+	require.NoError(t, db.Unscoped().Where("1 = 1").Delete(&models.GeneralApplicationSettings{}).Error)
+	require.NoError(t, db.Create(&models.GeneralApplicationSettings{
+		SubmissionDeadline: time.Now().Add(30 * 24 * time.Hour),
+	}).Error)
+	t.Cleanup(func() {
+		db.Unscoped().Where("1 = 1").Delete(&models.GeneralApplicationSettings{})
+	})
+
 	suffix := uuid.New().String()[:8]
 	applicantEmail := fmt.Sprintf("lifecycle-%s@example.com", suffix)
 
