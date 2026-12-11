@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/kthaisociety/kthais-backend/compare/v1.1.0...v1.2.0) (2026-12-11)
+
+
+### Features
+
+* add sponsors with tiers, events, photos and jobs ([#172](https://github.com/kthaisociety/kthais-backend/issues/172)) ([da19584](https://github.com/kthaisociety/kthais-backend/commit/da19584285c05f9efadbe9421598732411239893))
+* Admins can grant and revoke Editor access ([#178](https://github.com/kthaisociety/kthais-backend/issues/178)) ([f1ca287](https://github.com/kthaisociety/kthais-backend/commit/f1ca287f0d13f02b0e77237fd5b123b3ad9a7b44))
+
 ## [1.1.0](https://github.com/kthaisociety/kthais-backend/compare/v1.0.0...v1.1.0) (2026-11-08)
 
 
