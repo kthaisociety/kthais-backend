@@ -12,6 +12,8 @@ const (
 	RoleUser   = "user"
 	RoleMember = "member"
 	RoleAdmin  = "admin"
+	// RoleEditor sees only Projects, Job Posts and Companies in the admin panel.
+	RoleEditor = "editor"
 )
 
 type User struct {
