@@ -13,6 +13,7 @@ import (
 	"backend/internal/config"
 	"backend/internal/middleware"
 	"backend/internal/models"
+	"backend/internal/utils"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -151,4 +152,101 @@ func TestClickRateLimit(t *testing.T) {
 	allowed, err := limiter.Allow(ctx, key)
 	require.NoError(t, err)
 	require.False(t, allowed, "request beyond the limit should be rejected")
+}
+
+func TestExpiredJobListings(t *testing.T) {
+	envFile := "../../.env"
+	if _, err := os.Stat(envFile); err != nil {
+		t.Skip("skipping: no .env file present (this test needs local Postgres)")
+	}
+	require.NoError(t, godotenv.Load(envFile))
+
+	cfg, err := config.LoadConfig()
+	require.NoError(t, err)
+
+	jwtKey := generateTestJWTKey(t)
+	cfg.JwtSigningKey = jwtKey
+	cfg.JwtValidatingKey = jwtKey
+
+	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=%s",
+		cfg.Database.Host, cfg.Database.User, cfg.Database.Password, cfg.Database.DBName, cfg.Database.Port, cfg.Database.SSLMode)
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Skipf("skipping: could not connect to Postgres: %v", err)
+	}
+	require.NoError(t, db.AutoMigrate(&models.JobListing{}))
+
+	today := startOfTodayStockholm()
+	expired := models.JobListing{
+		Id:        uuid.New(),
+		Name:      "Expired Job",
+		Location:  "Remote",
+		JobType:   "Full-time",
+		CompanyId: uuid.New(),
+		StartDate: today.AddDate(0, 0, -14),
+		EndDate:   today.AddDate(0, 0, -1),
+	}
+	current := models.JobListing{
+		Id:        uuid.New(),
+		Name:      "Open Until Today",
+		Location:  "Remote",
+		JobType:   "Full-time",
+		CompanyId: uuid.New(),
+		StartDate: today.AddDate(0, 0, -7),
+		EndDate:   today,
+	}
+	require.NoError(t, db.Create(&expired).Error)
+	require.NoError(t, db.Create(&current).Error)
+	t.Cleanup(func() {
+		db.Unscoped().Delete(&expired)
+		db.Unscoped().Delete(&current)
+	})
+
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	NewJobListingHandler(db, cfg).Register(engine.Group(""))
+
+	get := func(t *testing.T, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		return rec
+	}
+	jwtCookie := func(t *testing.T, email string, roles []string) *http.Cookie {
+		t.Helper()
+		token, err := utils.WriteJWT(email, roles, uuid.New(), cfg.JwtSigningKey, 60)
+		require.NoError(t, err)
+		return &http.Cookie{Name: "jwt", Value: token}
+	}
+
+	t.Run("yesterday is hidden on the public board and 404 on the public job", func(t *testing.T) {
+		rec := get(t, "/joblistings/all", nil)
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.NotContains(t, rec.Body.String(), expired.Id.String())
+
+		rec = get(t, "/joblistings/job?id="+expired.Id.String(), nil)
+		require.Equal(t, http.StatusNotFound, rec.Code)
+	})
+
+	t.Run("a post that ends today is still listed", func(t *testing.T) {
+		rec := get(t, "/joblistings/all", nil)
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Contains(t, rec.Body.String(), current.Id.String())
+	})
+
+	t.Run("admin list includes expired posts and rejects non-admins", func(t *testing.T) {
+		rec := get(t, "/joblistings/admin/all", jwtCookie(t, "admin@kthais.com", []string{"user", "member", "admin"}))
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Contains(t, rec.Body.String(), expired.Id.String())
+
+		rec = get(t, "/joblistings/admin/all", nil)
+		require.Equal(t, http.StatusUnauthorized, rec.Code)
+
+		rec = get(t, "/joblistings/admin/all", jwtCookie(t, "member@kthais.com", []string{"user", "member"}))
+		require.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code)
+	})
 }

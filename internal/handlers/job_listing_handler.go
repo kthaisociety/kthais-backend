@@ -179,7 +179,7 @@ func (h *JobListingHandler) GetJobListingAdmin(c *gin.Context) {
 	}
 	var jl models.JobListing
 	if err := h.db.First(&jl, "id = ?", id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Company not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Job listing not found"})
 		return
 	}
 	c.JSON(http.StatusOK, jl)
