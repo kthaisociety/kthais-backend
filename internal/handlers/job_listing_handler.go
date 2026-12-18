@@ -38,7 +38,7 @@ func (h *JobListingHandler) Register(r *gin.RouterGroup) {
 	jl := r.Group("/joblistings")
 	admin := jl.Group("/admin")
 	admin.Use(middleware.AuthRequiredJWT(h.cfg))
-	admin.Use(middleware.RoleRequired(h.cfg, "admin"))
+	admin.Use(middleware.RoleRequired(h.cfg, models.RoleAdmin, models.RoleEditor))
 	{
 		admin.POST("/new", h.UploadJobListing)
 		admin.PUT("/update", h.UpdateJobListing)
